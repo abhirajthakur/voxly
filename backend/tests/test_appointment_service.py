@@ -12,10 +12,15 @@ from voxly.schemas.doctor import DoctorCreate
 from voxly.schemas.patient import PatientCreate
 from voxly.services.appointment import (
     AppointmentConflictError,
+    AppointmentNotFoundError,
+    AppointmentStateError,
     DoctorNotFoundError,
     PatientNotFoundError,
+    cancel_appointment,
     create_appointment,
+    get_appointment_by_id,
     is_doctor_available,
+    list_appointments,
 )
 from voxly.services.clinic import create_clinic
 from voxly.services.doctor import create_doctor
@@ -380,3 +385,227 @@ async def test_session_remains_usable_after_booking_conflict(
     )
 
     assert another_patient.id is not None
+
+
+@pytest.mark.asyncio
+async def test_get_appointment_by_id(
+    db_session: AsyncSession,
+) -> None:
+    clinic, doctor, patient = await create_test_resources(db_session)
+    start = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
+
+    created = await create_appointment(
+        db_session,
+        clinic.id,
+        AppointmentCreate(
+            doctor_id=doctor.id,
+            patient_id=patient.id,
+            start_at=start,
+            end_at=start + timedelta(minutes=30),
+        ),
+    )
+
+    appointment = await get_appointment_by_id(
+        db_session,
+        clinic.id,
+        created.id,
+    )
+
+    assert appointment is not None
+    assert appointment.id == created.id
+
+
+@pytest.mark.asyncio
+async def test_appointment_cannot_be_retrieved_from_another_clinic(
+    db_session: AsyncSession,
+) -> None:
+    clinic_a, doctor, patient = await create_test_resources(db_session)
+    clinic_b = await create_clinic(
+        db_session,
+        ClinicCreate(name="City Care", timezone="Asia/Kolkata"),
+    )
+
+    start = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
+
+    created = await create_appointment(
+        db_session,
+        clinic_a.id,
+        AppointmentCreate(
+            doctor_id=doctor.id,
+            patient_id=patient.id,
+            start_at=start,
+            end_at=start + timedelta(minutes=30),
+        ),
+    )
+
+    result = await get_appointment_by_id(
+        db_session,
+        clinic_b.id,
+        created.id,
+    )
+
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_list_appointments_returns_only_clinic_appointments(
+    db_session: AsyncSession,
+) -> None:
+    clinic_a, doctor_a, patient_a = await create_test_resources(db_session)
+
+    clinic_b = await create_clinic(
+        db_session,
+        ClinicCreate(name="City Care", timezone="Asia/Kolkata"),
+    )
+    doctor_b = await create_doctor(
+        db_session,
+        clinic_b.id,
+        DoctorCreate(first_name="Rahul", last_name="Verma"),
+    )
+    patient_b = await create_patient(
+        db_session,
+        clinic_b.id,
+        PatientCreate(
+            first_name="Maya",
+            last_name="Patel",
+            phone="+14155552672",
+        ),
+    )
+
+    start = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
+
+    appointment_a = await create_appointment(
+        db_session,
+        clinic_a.id,
+        AppointmentCreate(
+            doctor_id=doctor_a.id,
+            patient_id=patient_a.id,
+            start_at=start,
+            end_at=start + timedelta(minutes=30),
+        ),
+    )
+
+    await create_appointment(
+        db_session,
+        clinic_b.id,
+        AppointmentCreate(
+            doctor_id=doctor_b.id,
+            patient_id=patient_b.id,
+            start_at=start,
+            end_at=start + timedelta(minutes=30),
+        ),
+    )
+
+    appointments = await list_appointments(db_session, clinic_a.id)
+
+    assert len(appointments) == 1
+    assert appointments[0].id == appointment_a.id
+
+
+@pytest.mark.asyncio
+async def test_cancel_appointment(
+    db_session: AsyncSession,
+) -> None:
+    clinic, doctor, patient = await create_test_resources(db_session)
+    start = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
+
+    created = await create_appointment(
+        db_session,
+        clinic.id,
+        AppointmentCreate(
+            doctor_id=doctor.id,
+            patient_id=patient.id,
+            start_at=start,
+            end_at=start + timedelta(minutes=30),
+        ),
+    )
+
+    cancelled = await cancel_appointment(
+        db_session,
+        clinic.id,
+        created.id,
+    )
+
+    assert cancelled.status == AppointmentStatus.CANCELLED.value
+
+
+@pytest.mark.asyncio
+async def test_cancelling_already_cancelled_appointment_is_idempotent(
+    db_session: AsyncSession,
+) -> None:
+    clinic, doctor, patient = await create_test_resources(db_session)
+    start = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
+
+    created = await create_appointment(
+        db_session,
+        clinic.id,
+        AppointmentCreate(
+            doctor_id=doctor.id,
+            patient_id=patient.id,
+            start_at=start,
+            end_at=start + timedelta(minutes=30),
+        ),
+    )
+
+    await cancel_appointment(db_session, clinic.id, created.id)
+    cancelled_again = await cancel_appointment(
+        db_session,
+        clinic.id,
+        created.id,
+    )
+
+    assert cancelled_again.status == AppointmentStatus.CANCELLED.value
+
+
+@pytest.mark.asyncio
+async def test_cancel_appointment_from_another_clinic_fails(
+    db_session: AsyncSession,
+) -> None:
+    clinic_a, doctor, patient = await create_test_resources(db_session)
+    clinic_b = await create_clinic(
+        db_session,
+        ClinicCreate(name="City Care", timezone="Asia/Kolkata"),
+    )
+
+    start = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
+
+    created = await create_appointment(
+        db_session,
+        clinic_a.id,
+        AppointmentCreate(
+            doctor_id=doctor.id,
+            patient_id=patient.id,
+            start_at=start,
+            end_at=start + timedelta(minutes=30),
+        ),
+    )
+
+    with pytest.raises(AppointmentNotFoundError):
+        await cancel_appointment(db_session, clinic_b.id, created.id)
+
+    assert created.status == AppointmentStatus.SCHEDULED.value
+
+
+@pytest.mark.asyncio
+async def test_completed_appointment_cannot_be_cancelled(
+    db_session: AsyncSession,
+) -> None:
+    clinic, doctor, patient = await create_test_resources(db_session)
+    start = datetime(2026, 12, 10, 9, 0, tzinfo=UTC)
+
+    created = await create_appointment(
+        db_session,
+        clinic.id,
+        AppointmentCreate(
+            doctor_id=doctor.id,
+            patient_id=patient.id,
+            start_at=start,
+            end_at=start + timedelta(minutes=30),
+        ),
+    )
+
+    created.status = AppointmentStatus.COMPLETED.value
+    await db_session.flush()
+
+    with pytest.raises(AppointmentStateError):
+        await cancel_appointment(db_session, clinic.id, created.id)

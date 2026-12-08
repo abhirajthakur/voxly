@@ -8,11 +8,44 @@ from voxly.models.appointment import Appointment
 from voxly.models.doctor import Doctor
 from voxly.models.enums import AppointmentStatus
 from voxly.models.patient import Patient
-from voxly.schemas.appointment import AppointmentAvailabilityCheck, AppointmentCreate
+from voxly.schemas.appointment import (
+    AppointmentAvailabilityCheck,
+    AppointmentCreate,
+)
 
 
 class DoctorNotFoundError(Exception):
     """Raised when a doctor does not belong to the requested clinic."""
+
+
+class PatientNotFoundError(Exception):
+    """Raised when a patient does not belong to the requested clinic."""
+
+
+class AppointmentConflictError(Exception):
+    """Raised when a doctor already has an appointment in this time range."""
+
+
+class AppointmentNotFoundError(Exception):
+    """Raised when an appointment does not belong to the requested clinic."""
+
+
+class AppointmentStateError(Exception):
+    """Raised when an appointment cannot transition to the requested state."""
+
+
+def _get_constraint_name(error: IntegrityError) -> str | None:
+    """Find the PostgreSQL constraint name in the wrapped driver error."""
+    current = error.orig
+
+    while current is not None:
+        constraint_name = getattr(current, "constraint_name", None)
+        if constraint_name:
+            return constraint_name
+
+        current = current.__cause__
+
+    return None
 
 
 async def is_doctor_available(
@@ -51,28 +84,6 @@ async def is_doctor_available(
     return overlapping_appointment is None
 
 
-class PatientNotFoundError(Exception):
-    """Raised when a patient does not belong to the requested clinic."""
-
-
-class AppointmentConflictError(Exception):
-    """Raised when a doctor already has an appointment in this time range."""
-
-
-def _get_constraint_name(error: IntegrityError) -> str | None:
-    """Find the PostgreSQL constraint name in the wrapped driver error."""
-    current = error.orig
-
-    while current is not None:
-        constraint_name = getattr(current, "constraint_name", None)
-        if constraint_name:
-            return constraint_name
-
-        current = current.__cause__
-
-    return None
-
-
 async def create_appointment(
     session: AsyncSession,
     clinic_id: UUID,
@@ -85,10 +96,7 @@ async def create_appointment(
         end_at=appointment_data.end_at,
     )
 
-    available = await is_doctor_available(
-        session,
-        availability_request,
-    )
+    available = await is_doctor_available(session, availability_request)
 
     if not available:
         raise AppointmentConflictError(
@@ -124,5 +132,68 @@ async def create_appointment(
             ) from error
 
         raise
+
+    return appointment
+
+
+async def get_appointment_by_id(
+    session: AsyncSession,
+    clinic_id: UUID,
+    appointment_id: UUID,
+) -> Appointment | None:
+    statement = select(Appointment).where(
+        Appointment.id == appointment_id,
+        Appointment.clinic_id == clinic_id,
+    )
+
+    result = await session.execute(statement)
+    return result.scalar_one_or_none()
+
+
+async def list_appointments(
+    session: AsyncSession,
+    clinic_id: UUID,
+) -> list[Appointment]:
+    statement = (
+        select(Appointment)
+        .where(Appointment.clinic_id == clinic_id)
+        .order_by(Appointment.start_at, Appointment.id)
+    )
+
+    result = await session.execute(statement)
+    return list(result.scalars().all())
+
+
+async def cancel_appointment(
+    session: AsyncSession,
+    clinic_id: UUID,
+    appointment_id: UUID,
+) -> Appointment:
+    appointment = await get_appointment_by_id(
+        session,
+        clinic_id,
+        appointment_id,
+    )
+
+    if appointment is None:
+        raise AppointmentNotFoundError(
+            "Appointment was not found in the requested clinic"
+        )
+
+    if appointment.status == AppointmentStatus.CANCELLED.value:
+        return appointment
+
+    if appointment.status not in (
+        AppointmentStatus.SCHEDULED.value,
+        AppointmentStatus.CONFIRMED.value,
+    ):
+        raise AppointmentStateError(
+            f"Cannot cancel an appointment with status '{appointment.status}'"
+        )
+
+    appointment.status = AppointmentStatus.CANCELLED.value
+
+    await session.flush()
+    await session.refresh(appointment)
 
     return appointment
