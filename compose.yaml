@@ -1,0 +1,26 @@
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: voxly-db
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_USER: voxly
+      POSTGRES_PASSWORD: voxly_local
+      POSTGRES_DB: voxly
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voxly -d voxly"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  postgres_data:
