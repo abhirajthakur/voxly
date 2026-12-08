@@ -1,15 +1,22 @@
 from fastapi import FastAPI
 
-app = FastAPI(
-    title="Voxly API",
-    description="AI-powered clinic receptionist",
-    version="0.1.0",
-)
+from voxly.api.health import router as health_router
+from voxly.core.config import get_settings
 
 
-@app.get("/health")
-async def health_check() -> dict[str, str]:
-    return {
-        "status": "healthy",
-        "service": "voxly-api",
-    }
+def create_app() -> FastAPI:
+    settings = get_settings()
+
+    app = FastAPI(
+        title=settings.app_name,
+        version=settings.app_version,
+        debug=settings.debug,
+        description="AI-powered clinic receptionist",
+    )
+
+    app.include_router(health_router)
+
+    return app
+
+
+app = create_app()
