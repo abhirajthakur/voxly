@@ -15,8 +15,10 @@ class Settings(BaseSettings):
     environment: str = "development"
     debug: bool = True
 
+    database_url: str
+
 
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    return Settings()  # pyright: ignore[reportCallIssue]
