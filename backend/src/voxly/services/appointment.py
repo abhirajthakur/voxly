@@ -11,6 +11,7 @@ from voxly.models.patient import Patient
 from voxly.schemas.appointment import (
     AppointmentAvailabilityCheck,
     AppointmentCreate,
+    AppointmentReschedule,
 )
 
 
@@ -51,6 +52,7 @@ def _get_constraint_name(error: IntegrityError) -> str | None:
 async def is_doctor_available(
     session: AsyncSession,
     request: AppointmentAvailabilityCheck,
+    exclude_appointment_id: UUID | None = None,
 ) -> bool:
     doctor_statement = select(Doctor.id).where(
         Doctor.id == request.doctor_id,
@@ -78,6 +80,11 @@ async def is_doctor_available(
         )
         .limit(1)
     )
+
+    if exclude_appointment_id is not None:
+        overlapping_statement = overlapping_statement.where(
+            Appointment.id != exclude_appointment_id
+        )
 
     overlapping_appointment = await session.scalar(overlapping_statement)
 
@@ -195,5 +202,67 @@ async def cancel_appointment(
 
     await session.flush()
     await session.refresh(appointment)
+
+    return appointment
+
+
+async def reschedule_appointment(
+    session: AsyncSession,
+    clinic_id: UUID,
+    appointment_id: UUID,
+    new_time: AppointmentReschedule,
+) -> Appointment:
+    appointment = await get_appointment_by_id(
+        session,
+        clinic_id,
+        appointment_id,
+    )
+
+    if appointment is None:
+        raise AppointmentNotFoundError(
+            "Appointment was not found in the requested clinic"
+        )
+
+    if appointment.status not in (
+        AppointmentStatus.SCHEDULED.value,
+        AppointmentStatus.CONFIRMED.value,
+    ):
+        raise AppointmentStateError(
+            f"Cannot reschedule an appointment with status '{appointment.status}'"
+        )
+
+    availability_request = AppointmentAvailabilityCheck(
+        clinic_id=clinic_id,
+        doctor_id=appointment.doctor_id,
+        start_at=new_time.start_at,
+        end_at=new_time.end_at,
+    )
+
+    available = await is_doctor_available(
+        session,
+        availability_request,
+        exclude_appointment_id=appointment.id,
+    )
+
+    if not available:
+        raise AppointmentConflictError(
+            "Doctor is not available during the requested time"
+        )
+
+    try:
+        async with session.begin_nested():
+            appointment.start_at = new_time.start_at
+            appointment.end_at = new_time.end_at
+
+            await session.flush()
+            await session.refresh(appointment)
+
+    except IntegrityError as error:
+        if _get_constraint_name(error) == "ex_appointments_no_doctor_overlap":
+            raise AppointmentConflictError(
+                "Doctor is not available during the requested time"
+            ) from error
+
+        raise
 
     return appointment

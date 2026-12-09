@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 
+from voxly.api.appointments import router as appointments_router
 from voxly.api.clinics import router as clinics_router
 from voxly.api.doctors import router as doctors_router
 from voxly.api.health import router as health_router
@@ -29,6 +30,10 @@ def create_app() -> FastAPI:
     )
     app.include_router(
         patients_router,
+        prefix="/api",
+    )
+    app.include_router(
+        appointments_router,
         prefix="/api",
     )
 

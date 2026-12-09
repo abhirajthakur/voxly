@@ -49,3 +49,7 @@ class AppointmentRead(BaseModel):
     status: str
     created_at: datetime
     updated_at: datetime
+
+
+class AppointmentReschedule(AppointmentTimeRange):
+    """Request schema for rescheduling an appointment."""
