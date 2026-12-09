@@ -1,10 +1,14 @@
+from datetime import UTC, datetime, timedelta
+
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from voxly.db.session import get_db_session
 from voxly.main import app
+from voxly.models.message import Message
 from voxly.schemas.clinic import ClinicCreate
 from voxly.services.clinic import create_clinic
 
@@ -69,6 +73,8 @@ async def test_list_messages(api_client, db_session):
         f"/api/clinics/{clinic.id}/conversations",
         json={"channel": "whatsapp"},
     )
+    assert conversation_response.status_code == 201
+
     conversation_id = conversation_response.json()["id"]
 
     messages = [
@@ -76,12 +82,32 @@ async def test_list_messages(api_client, db_session):
         {"role": "assistant", "content": "How can I help?"},
     ]
 
+    message_ids = []
+
     for message in messages:
         response = await api_client.post(
             f"/api/clinics/{clinic.id}/conversations/{conversation_id}/messages",
             json=message,
         )
         assert response.status_code == 201
+        message_ids.append(response.json()["id"])
+
+    # Give the messages distinct timestamps to guarantee chronological ordering.
+    first_timestamp = datetime(2030, 1, 1, tzinfo=UTC)
+
+    await db_session.execute(
+        update(Message)
+        .where(Message.id == message_ids[0])
+        .values(created_at=first_timestamp)
+    )
+
+    await db_session.execute(
+        update(Message)
+        .where(Message.id == message_ids[1])
+        .values(created_at=first_timestamp + timedelta(seconds=1))
+    )
+
+    await db_session.flush()
 
     response = await api_client.get(
         f"/api/clinics/{clinic.id}/conversations/{conversation_id}/messages"
@@ -90,6 +116,7 @@ async def test_list_messages(api_client, db_session):
     assert response.status_code == 200
 
     data = response.json()
+
     assert len(data) == 2
     assert [message["content"] for message in data] == [
         "Hello",
