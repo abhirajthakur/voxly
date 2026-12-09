@@ -26,13 +26,13 @@ from voxly.services.conversation import (
     create_conversation as create_conversation_service,
 )
 
-router = APIRouter(
+conversations_router = APIRouter(
     prefix="/clinics/{clinic_id}/conversations",
     tags=["Conversations"],
 )
 
 
-@router.post(
+@conversations_router.post(
     "",
     response_model=ConversationRead,
     status_code=status.HTTP_201_CREATED,
@@ -58,7 +58,7 @@ async def create_conversation(
     return ConversationRead.model_validate(conversation)
 
 
-@router.get(
+@conversations_router.get(
     "",
     response_model=list[ConversationRead],
 )
@@ -73,7 +73,7 @@ async def get_conversations(
     ]
 
 
-@router.get(
+@conversations_router.get(
     "/{conversation_id}",
     response_model=ConversationRead,
 )
@@ -97,7 +97,7 @@ async def get_conversation(
     return ConversationRead.model_validate(conversation)
 
 
-@router.post(
+@conversations_router.post(
     "/{conversation_id}/handoff",
     response_model=ConversationRead,
 )
@@ -126,7 +126,7 @@ async def handoff_conversation(
     return ConversationRead.model_validate(conversation)
 
 
-@router.post(
+@conversations_router.post(
     "/{conversation_id}/assign",
     response_model=ConversationRead,
 )
@@ -157,7 +157,7 @@ async def assign_conversation_to_human(
     return ConversationRead.model_validate(conversation)
 
 
-@router.post(
+@conversations_router.post(
     "/{conversation_id}/resume",
     response_model=ConversationRead,
 )
@@ -186,7 +186,7 @@ async def resume_conversation(
     return ConversationRead.model_validate(conversation)
 
 
-@router.post(
+@conversations_router.post(
     "/{conversation_id}/close",
     response_model=ConversationRead,
 )

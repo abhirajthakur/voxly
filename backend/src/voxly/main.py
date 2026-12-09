@@ -1,12 +1,12 @@
 from fastapi import FastAPI
 
-from voxly.api.appointments import router as appointments_router
-from voxly.api.clinics import router as clinics_router
-from voxly.api.conversations import router as conversations_router
-from voxly.api.doctors import router as doctors_router
-from voxly.api.health import router as health_router
-from voxly.api.messages import router as messages_router
-from voxly.api.patients import router as patients_router
+from voxly.api.appointments import appointments_router
+from voxly.api.clinics import clinics_router
+from voxly.api.conversations import conversations_router
+from voxly.api.doctors import doctors_router
+from voxly.api.health import health_router
+from voxly.api.messages import messages_router
+from voxly.api.patients import patients_router
 from voxly.core.config import get_settings
 
 

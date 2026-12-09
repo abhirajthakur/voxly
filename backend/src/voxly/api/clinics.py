@@ -9,10 +9,10 @@ from voxly.services.clinic import (
 )
 from voxly.services.clinic import get_clinic_by_id
 
-router = APIRouter(prefix="/clinics", tags=["Clinics"])
+clinics_router = APIRouter(prefix="/clinics", tags=["Clinics"])
 
 
-@router.post(
+@clinics_router.post(
     "",
     response_model=ClinicRead,
     status_code=status.HTTP_201_CREATED,
@@ -28,7 +28,7 @@ async def create_clinic(
     return ClinicRead.model_validate(clinic)
 
 
-@router.get("/{clinic_id}", response_model=ClinicRead)
+@clinics_router.get("/{clinic_id}", response_model=ClinicRead)
 async def get_clinic(
     clinic_id: UUID,
     session: DatabaseSession,

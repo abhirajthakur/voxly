@@ -15,13 +15,13 @@ from voxly.services.patient import (
     list_patients as list_patients_service,
 )
 
-router = APIRouter(
+patients_router = APIRouter(
     prefix="/clinics/{clinic_id}/patients",
     tags=["Patients"],
 )
 
 
-@router.post(
+@patients_router.post(
     "",
     response_model=PatientRead,
     status_code=status.HTTP_201_CREATED,
@@ -39,7 +39,7 @@ async def create_patient(
     return PatientRead.model_validate(patient)
 
 
-@router.get("/by-phone", response_model=PatientRead)
+@patients_router.get("/by-phone", response_model=PatientRead)
 async def get_patient_by_phone_number(
     clinic_id: UUID,
     session: DatabaseSession,
@@ -56,7 +56,7 @@ async def get_patient_by_phone_number(
     return PatientRead.model_validate(patient)
 
 
-@router.get("", response_model=list[PatientRead])
+@patients_router.get("", response_model=list[PatientRead])
 async def list_patients(
     clinic_id: UUID,
     session: DatabaseSession,
@@ -66,7 +66,7 @@ async def list_patients(
     return [PatientRead.model_validate(patient) for patient in patients]
 
 
-@router.get("/{patient_id}", response_model=PatientRead)
+@patients_router.get("/{patient_id}", response_model=PatientRead)
 async def get_patient(
     clinic_id: UUID,
     patient_id: UUID,

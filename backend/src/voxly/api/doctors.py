@@ -14,13 +14,13 @@ from voxly.services.doctor import (
     list_doctors as list_doctors_service,
 )
 
-router = APIRouter(
+doctors_router = APIRouter(
     prefix="/clinics/{clinic_id}/doctors",
     tags=["Doctors"],
 )
 
 
-@router.post(
+@doctors_router.post(
     "",
     response_model=DoctorRead,
     status_code=status.HTTP_201_CREATED,
@@ -38,7 +38,7 @@ async def create_doctor(
     return DoctorRead.model_validate(doctor)
 
 
-@router.get("", response_model=list[DoctorRead])
+@doctors_router.get("", response_model=list[DoctorRead])
 async def list_doctors(
     clinic_id: UUID,
     session: DatabaseSession,
@@ -48,7 +48,7 @@ async def list_doctors(
     return [DoctorRead.model_validate(doctor) for doctor in doctors]
 
 
-@router.get("/{doctor_id}", response_model=DoctorRead)
+@doctors_router.get("/{doctor_id}", response_model=DoctorRead)
 async def get_doctor(
     clinic_id: UUID,
     doctor_id: UUID,

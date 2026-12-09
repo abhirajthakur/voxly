@@ -2,10 +2,10 @@ from fastapi import APIRouter
 
 from voxly.core.config import get_settings
 
-router = APIRouter(tags=["Health"])
+health_router = APIRouter(tags=["Health"])
 
 
-@router.get("/health")
+@health_router.get("/health")
 async def health_check() -> dict[str, str]:
     settings = get_settings()
 

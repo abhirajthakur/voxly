@@ -33,13 +33,13 @@ from voxly.services.appointment import (
     reschedule_appointment as reschedule_appointment_service,
 )
 
-router = APIRouter(
+appointments_router = APIRouter(
     prefix="/clinics/{clinic_id}/appointments",
     tags=["Appointments"],
 )
 
 
-@router.post(
+@appointments_router.post(
     "",
     response_model=AppointmentRead,
     status_code=status.HTTP_201_CREATED,
@@ -74,7 +74,7 @@ async def create_appointment(
     return AppointmentRead.model_validate(appointment)
 
 
-@router.get("/availability")
+@appointments_router.get("/availability")
 async def check_appointment_availability(
     clinic_id: UUID,
     doctor_id: UUID,
@@ -99,7 +99,7 @@ async def check_appointment_availability(
     return {"available": available}
 
 
-@router.get("", response_model=list[AppointmentRead])
+@appointments_router.get("", response_model=list[AppointmentRead])
 async def list_appointments(
     clinic_id: UUID,
     session: DatabaseSession,
@@ -109,7 +109,7 @@ async def list_appointments(
     return [AppointmentRead.model_validate(appointment) for appointment in appointments]
 
 
-@router.get("/{appointment_id}", response_model=AppointmentRead)
+@appointments_router.get("/{appointment_id}", response_model=AppointmentRead)
 async def get_appointment(
     clinic_id: UUID,
     appointment_id: UUID,
@@ -130,7 +130,7 @@ async def get_appointment(
     return AppointmentRead.model_validate(appointment)
 
 
-@router.post(
+@appointments_router.post(
     "/{appointment_id}/cancel",
     response_model=AppointmentRead,
 )
@@ -159,7 +159,7 @@ async def cancel_appointment(
     return AppointmentRead.model_validate(appointment)
 
 
-@router.patch(
+@appointments_router.patch(
     "/{appointment_id}/reschedule",
     response_model=AppointmentRead,
 )

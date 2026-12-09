@@ -11,13 +11,13 @@ from voxly.services.message import (
     list_messages,
 )
 
-router = APIRouter(
+messages_router = APIRouter(
     prefix="/clinics/{clinic_id}/conversations/{conversation_id}/messages",
     tags=["Messages"],
 )
 
 
-@router.post(
+@messages_router.post(
     "",
     response_model=MessageRead,
     status_code=status.HTTP_201_CREATED,
@@ -50,7 +50,7 @@ async def send_message(
     return MessageRead.model_validate(message)
 
 
-@router.get(
+@messages_router.get(
     "",
     response_model=list[MessageRead],
 )
