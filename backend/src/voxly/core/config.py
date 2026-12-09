@@ -1,4 +1,5 @@
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -16,6 +17,14 @@ class Settings(BaseSettings):
     debug: bool = True
 
     database_url: str
+
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-3.5-flash"
+
+    groq_api_key: str | None = None
+    groq_model: str = "llama-3.3-70b-versatile"
+
+    ai_provider: Literal["gemini", "groq"] = "gemini"
 
 
 @lru_cache
